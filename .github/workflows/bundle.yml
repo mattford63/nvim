@@ -1,0 +1,41 @@
+name: Offline bundle
+
+# Builds the offline Neovim bundle (bundle/build.sh) and publishes it as a
+# GitHub Release: nvim-bundle-linux-x86_64.tar.gz, plus kotlin-lsp as a
+# separate optional download. Run it from the Actions tab ("Run workflow").
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bundle/build.sh "$RUNNER_TEMP/out"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="bundle-$(date -u +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
+          {
+            sed -n '/^## Install/,/^## Pinned/p' bundle/README.md | sed '$d'
+            echo '```'
+            cat /tmp/nvim-bundle-build/nvim-bundle/BUILD-INFO.txt
+            echo '```'
+          } >"$RUNNER_TEMP/notes.md"
+          gh release create "$tag" \
+            --title "Offline bundle $(date -u +%F) (${GITHUB_SHA::7})" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            "$RUNNER_TEMP"/out/*.tar.gz

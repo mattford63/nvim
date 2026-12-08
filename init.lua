@@ -77,10 +77,35 @@ vim.api.nvim_create_autocmd('FileType', {
 })
 
 --------------------------------------------------------------------------------
+-- OFFLINE MODE
+--------------------------------------------------------------------------------
+-- The offline bundle (bundle/, built by GitHub Actions) drops this marker file,
+-- and bundle/build.sh sets NVIM_OFFLINE=1: then nothing installs or updates
+-- plugins, tools or parsers by itself.
+local offline = vim.env.NVIM_OFFLINE == '1' or vim.uv.fs_stat(vim.fn.stdpath 'data' .. '/offline') ~= nil
+
+-- Tree-sitter parsers; bundle/build.sh installs the same list
+vim.g.ts_parsers = {
+  'clojure',
+  'python',
+  'typescript',
+  'tsx',
+  'javascript',
+  'json',
+  'lua',
+  'html',
+  'css',
+  'markdown',
+  'markdown_inline',
+  'java',
+  'bash',
+}
+
+--------------------------------------------------------------------------------
 -- BOOTSTRAP LAZY.NVIM
 --------------------------------------------------------------------------------
 local lazypath = vim.fn.stdpath 'data' .. '/lazy/lazy.nvim'
-if not vim.uv.fs_stat(lazypath) then
+if not vim.uv.fs_stat(lazypath) and not offline then
   vim.fn.system {
     'git',
     'clone',
@@ -97,7 +122,7 @@ vim.opt.rtp:prepend(lazypath)
 --------------------------------------------------------------------------------
 -- Only setup lazy once (allows config reload for options)
 if not package.loaded['lazy'] then
-  require('lazy').setup {
+  require('lazy').setup({
     -----------------------------
     -- Colorschemes
     -----------------------------
@@ -334,7 +359,7 @@ if not package.loaded['lazy'] then
       'williamboman/mason-lspconfig.nvim',
       dependencies = { 'williamboman/mason.nvim' },
       opts = {
-        ensure_installed = {
+        ensure_installed = offline and {} or {
           'clojure_lsp',
           'pyright',
           'ts_ls',
@@ -393,21 +418,9 @@ if not package.loaded['lazy'] then
       lazy = false,
       build = ':TSUpdate',
       config = function()
-        require('nvim-treesitter').install {
-          'clojure',
-          'python',
-          'typescript',
-          'tsx',
-          'javascript',
-          'json',
-          'lua',
-          'html',
-          'css',
-          'markdown',
-          'markdown_inline',
-          'java',
-          'bash',
-        }
+        if not offline then
+          require('nvim-treesitter').install(vim.g.ts_parsers)
+        end
         vim.api.nvim_create_autocmd('FileType', {
           callback = function()
             if pcall(vim.treesitter.start) then
@@ -777,7 +790,11 @@ if not package.loaded['lazy'] then
 
     -- Icons
     { 'echasnovski/mini.icons', version = false, opts = {} },
-  }
+  }, {
+    install = { missing = not offline },
+    checker = { enabled = false },
+    rocks = { enabled = false },
+  })
 end
 
 --------------------------------------------------------------------------------

@@ -1,0 +1,16 @@
+# Mason packages in the offline bundle, pinned: <name> <version>
+# Versions match barry's Mason install (2026-12-08); black, isort, prettier and
+# cljfmt are new, at the registry's version then. jdtls is not here: Mason's
+# jdtls links break when Eclipse prunes snapshots, so build.sh fetches an
+# Eclipse milestone build itself (JDTLS_VERSION in build.sh: 1.61.0, the last
+# one that runs on Java 21).
+clojure-lsp 2026.10.15-11.42.38
+eslint-lsp 4.10.0
+lua-language-server 3.19.2
+pyright 1.1.414
+typescript-language-server 6.1.0
+stylua v2.6.0
+black 26.12.0
+isort 9.0.2
+prettier 3.10.2
+cljfmt 0.16.6

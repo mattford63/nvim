@@ -213,42 +213,6 @@ if not package.loaded['lazy'] then
         },
       },
     },
-    {
-      'juxt/allium-tools',
-      config = function(plugin)
-        vim.opt.rtp:append(plugin.dir .. '/packages/nvim-allium')
-
-        -- Register .allium filetype
-        vim.filetype.add { extension = { allium = 'allium' } }
-
-        -- Register allium tree-sitter parser for the new main branch API
-        -- Uses TSUpdate autocmd so the entry survives reload_parsers()
-        local grammar_path = plugin.dir .. '/packages/tree-sitter-allium'
-        local allium_parser_info = {
-          install_info = {
-            path = grammar_path,
-            queries = 'queries/allium',
-          },
-          filetype = 'allium',
-        }
-        local function register_allium_parser()
-          local parsers = require 'nvim-treesitter.parsers'
-          if not parsers.allium then
-            parsers.allium = allium_parser_info
-          end
-        end
-        register_allium_parser()
-        vim.api.nvim_create_autocmd('User', {
-          pattern = 'TSUpdate',
-          callback = register_allium_parser,
-        })
-        require('nvim-treesitter').install { 'allium' }
-      end,
-      dependencies = {
-        'nvim-treesitter/nvim-treesitter',
-      },
-    },
-
     -- Snacks.nvim (enhances claudecode terminal + other goodies)
     {
       'folke/snacks.nvim',
@@ -808,25 +772,6 @@ if not package.loaded['lazy'] then
       },
     },
 
-    -----------------------------
-    -- Markdown preview
-    -----------------------------
-    {
-      'iamcco/markdown-preview.nvim',
-      build = 'cd app && npm install',
-      ft = 'markdown',
-      keys = {
-        { '<leader>mp', '<cmd>MarkdownPreviewToggle<cr>', desc = 'Markdown preview' },
-      },
-      config = function()
-        vim.g.mkdp_port = '9999'
-        vim.g.mkdp_open_to_the_world = 1
-        vim.g.mkdp_open_ip = 'barry'
-        vim.g.mkdp_browser = 'none'
-        vim.g.mkdp_echo_preview_url = 1
-      end,
-    },
-
     -- Better UI components
     { 'stevearc/dressing.nvim', opts = {} },
 
@@ -948,13 +893,6 @@ vim.api.nvim_create_autocmd('FileType', {
   end,
 })
 
-vim.lsp.config('allium', {
-  cmd = { 'allium-lsp', '--stdio' },
-  filetypes = { 'allium' },
-  root_markers = { 'allium.config.json', '.git' },
-  capabilities = capabilities,
-})
-
 -- Enable all LSPs
 vim.lsp.enable 'lua_ls'
 vim.lsp.enable 'marksman'
@@ -962,7 +900,6 @@ vim.lsp.enable 'clojure_lsp'
 vim.lsp.enable 'pyright'
 vim.lsp.enable 'ts_ls'
 vim.lsp.enable 'eslint'
-vim.lsp.enable 'allium'
 -- Disable default jdtls - nvim-jdtls handles it
 vim.lsp.enable('jdtls', false)
 

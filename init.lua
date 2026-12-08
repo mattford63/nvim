@@ -98,6 +98,7 @@ vim.g.ts_parsers = {
   'markdown',
   'markdown_inline',
   'java',
+  'kotlin',
   'bash',
 }
 
@@ -366,6 +367,7 @@ if not package.loaded['lazy'] then
           'eslint',
           'lua_ls',
           'jdtls',
+          'kotlin_lsp',
         },
         handlers = {
           -- Skip jdtls - nvim-jdtls handles it via FileType autocmd
@@ -910,6 +912,21 @@ vim.api.nvim_create_autocmd('FileType', {
   end,
 })
 
+-- Kotlin: JetBrains' kotlin-lsp (Mason package kotlin-lsp, command
+-- intellij-server; in the offline bundle it's the separate kotlin-lsp download).
+-- Its config and index live per project under the cache dir, so they survive
+-- restarts; without --system-path it starts afresh in /tmp every time.
+vim.lsp.config('kotlin_lsp', {
+  cmd = {
+    'intellij-server',
+    '--stdio',
+    '--system-path=' .. vim.fn.stdpath 'cache' .. '/kotlin-lsp/' .. vim.fn.fnamemodify(vim.fn.getcwd(), ':p:h:t'),
+  },
+  filetypes = { 'kotlin' },
+  root_markers = { 'settings.gradle.kts', 'settings.gradle', 'build.gradle.kts', 'build.gradle', 'pom.xml', '.git' },
+  capabilities = capabilities,
+})
+
 -- Enable all LSPs
 vim.lsp.enable 'lua_ls'
 vim.lsp.enable 'marksman'
@@ -917,6 +934,9 @@ vim.lsp.enable 'clojure_lsp'
 vim.lsp.enable 'pyright'
 vim.lsp.enable 'ts_ls'
 vim.lsp.enable 'eslint'
+if vim.fn.executable 'intellij-server' == 1 then
+  vim.lsp.enable 'kotlin_lsp'
+end
 -- Disable default jdtls - nvim-jdtls handles it
 vim.lsp.enable('jdtls', false)
 

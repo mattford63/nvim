@@ -10,6 +10,23 @@ vim.opt.shiftwidth = 2
 vim.opt.tabstop = 2
 vim.opt.ignorecase = true
 vim.opt.smartcase = true
+-- On X with xsel, define the provider explicitly: this skips Neovim's startup
+-- probe (`xsel -o -b`), which blocks forever if the CLIPBOARD owner is hung,
+-- and bounds every paste with a timeout so a hung owner can't freeze nvim.
+if vim.env.DISPLAY and not vim.env.WAYLAND_DISPLAY and vim.fn.executable 'xsel' == 1 then
+  vim.g.clipboard = {
+    name = 'xsel-timeout',
+    copy = {
+      ['+'] = { 'xsel', '--nodetach', '-i', '-b' },
+      ['*'] = { 'xsel', '--nodetach', '-i', '-p' },
+    },
+    paste = {
+      ['+'] = { 'timeout', '1', 'xsel', '-o', '-b' },
+      ['*'] = { 'timeout', '1', 'xsel', '-o', '-p' },
+    },
+    cache_enabled = 1,
+  }
+end
 vim.opt.clipboard = 'unnamedplus'
 vim.opt.undofile = true
 vim.opt.scrolloff = 8
@@ -91,10 +108,82 @@ if not package.loaded['lazy'] then
     {
       'catppuccin/nvim',
       name = 'catppuccin',
+      lazy = true,
+    },
+    {
+      -- Colours built from Rex's own palette (colors/rex.lua), so Neovim
+      -- matches whichever theme Rex shows, light or dark.
+      'RRethy/base16-nvim',
       lazy = false,
       priority = 1001,
       config = function()
-        vim.cmd.colorscheme 'catppuccin-mocha'
+        vim.cmd.colorscheme 'rex'
+
+        -- Ask the terminal for its 16 colours, text and background (OSC 4/10/11)
+        -- at startup, on focus and every 10s. Nvim itself only asks once.
+        local got, last = {}, nil
+        local function rgb(hex)
+          local r, g, b = hex:match '#(%x%x)(%x%x)(%x%x)'
+          return tonumber(r, 16), tonumber(g, 16), tonumber(b, 16)
+        end
+        local function mix(a, b, t)
+          local ar, ag, ab = rgb(a)
+          local br, bg, bb = rgb(b)
+          return string.format('#%02x%02x%02x', ar + (br - ar) * t + 0.5, ag + (bg - ag) * t + 0.5, ab + (bb - ab) * t + 0.5)
+        end
+        local function apply()
+          local bg, fg, c = got['11'], got['10'], {}
+          for i = 0, 15 do
+            c[i] = got['4;' .. i]
+            if not c[i] then
+              return
+            end
+          end
+          if not (bg and fg) then
+            return
+          end
+          local p = {
+            base00 = bg, base01 = mix(bg, fg, 0.06), base02 = mix(bg, fg, 0.15), base03 = c[8],
+            base04 = mix(bg, fg, 0.55), base05 = fg, base06 = fg, base07 = fg,
+            base08 = c[1], base09 = c[11], base0A = c[3], base0B = c[2],
+            base0C = c[6], base0D = c[4], base0E = c[5], base0F = c[9],
+          }
+          local key = vim.inspect(p)
+          if key == last then
+            return
+          end
+          last = key
+          local r, g, b = rgb(bg)
+          vim.g.rex_palette = p
+          vim.o.background = (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5 and 'dark' or 'light'
+          vim.cmd.colorscheme 'rex'
+        end
+        vim.api.nvim_create_autocmd('TermResponse', {
+          nested = true,
+          callback = function(args)
+            local k, r, g, b = args.data.sequence:match '^\027%]([%d;]+);rgba?:(%x+)/(%x+)/(%x+)'
+            if not k then
+              return
+            end
+            local function byte(h)
+              return math.floor(tonumber(h, 16) / (16 ^ #h - 1) * 255 + 0.5)
+            end
+            got[k] = string.format('#%02x%02x%02x', byte(r), byte(g), byte(b))
+            if k == '11' then -- asked last, so the rest have arrived
+              apply()
+            end
+          end,
+        })
+        local function ask()
+          local q = {}
+          for i = 0, 15 do
+            q[#q + 1] = ('\027]4;%d;?\007'):format(i)
+          end
+          io.stdout:write(table.concat(q) .. '\027]10;?\007\027]11;?\007')
+        end
+        vim.schedule(ask)
+        vim.api.nvim_create_autocmd('FocusGained', { callback = ask })
+        vim.fn.timer_start(10000, ask, { ['repeat'] = -1 })
       end,
     },
 
@@ -107,13 +196,10 @@ if not package.loaded['lazy'] then
         'folke/snacks.nvim', -- Enhanced terminal support
       },
       config = true,
+      lazy = false, -- start the /ide server with Neovim, not on first keypress
+      -- Claude runs in its own Rex pane (provider 'none'), so no terminal mappings
       keys = {
         { '<leader>a', nil, desc = 'AI/Claude Code' },
-        { '<leader>ac', '<cmd>ClaudeCode<cr>', desc = 'Toggle Claude' },
-        { '<leader>af', '<cmd>ClaudeCodeFocus<cr>', desc = 'Focus Claude' },
-        { '<leader>ar', '<cmd>ClaudeCode --resume<cr>', desc = 'Resume Claude' },
-        { '<leader>aC', '<cmd>ClaudeCode --continue<cr>', desc = 'Continue Claude' },
-        { '<leader>am', '<cmd>ClaudeCodeSelectModel<cr>', desc = 'Select model' },
         { '<leader>ab', '<cmd>ClaudeCodeAdd %<cr>', desc = 'Add current buffer' },
         { '<leader>as', '<cmd>ClaudeCodeSend<cr>', mode = 'v', desc = 'Send selection' },
         { '<leader>aa', '<cmd>ClaudeCodeDiffAccept<cr>', desc = 'Accept diff' },
@@ -246,7 +332,9 @@ if not package.loaded['lazy'] then
     {
       'Olical/conjure',
       ft = { 'clojure', 'edn' },
-      config = function()
+      -- init, not config: Conjure reads these when it loads, and cmp-conjure
+      -- can load it before any Clojure file opens (it would then start for Python)
+      init = function()
         vim.g['conjure#log#hud#width'] = 0.42
         vim.g['conjure#log#hud#height'] = 0.3
         vim.g['conjure#log#hud#anchor'] = 'SE'
@@ -704,7 +792,7 @@ if not package.loaded['lazy'] then
       dependencies = { 'nvim-tree/nvim-web-devicons' },
       opts = {
         options = {
-          theme = 'catppuccin',
+          theme = 'auto',
           component_separators = { left = '', right = '' },
           section_separators = { left = '', right = '' },
           globalstatus = true,
@@ -924,11 +1012,7 @@ vim.api.nvim_create_autocmd('FileType', {
 -- QUICK REFERENCE
 --------------------------------------------------------------------------------
 -- CLAUDE CODE (uses your subscription, no API key needed)
--- <leader>ac     Toggle Claude Code terminal
--- <leader>af     Focus Claude window
--- <leader>ar     Resume previous conversation
--- <leader>aC     Continue last conversation
--- <leader>am     Select model
+-- (Claude runs in a Rex pane; connect with /ide)
 -- <leader>ab     Add current buffer to context
 -- <leader>as     Send visual selection to Claude
 -- <leader>aa     Accept diff
